@@ -69,11 +69,20 @@ export type ActivityEntry = UserActivity & {
 };
 
 export type UserKyc = {
+  level: number;
+  tier: string;
   status: "pending" | "verified" | "rejected";
+  submittedTier: 1 | 2 | 3;
   bvnMasked: string;
   fullName: string;
   dateOfBirth: string;
   phone: string;
+  tier2IdType: string | null;
+  tier2IdMasked: string | null;
+  address: string | null;
+  state: string | null;
+  addressProofType: string | null;
+  documents: { document: boolean; selfie: boolean; addressProof: boolean };
   rejectionReason: string | null;
   submittedAt: string;
   reviewedAt: string | null;

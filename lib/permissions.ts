@@ -5,7 +5,7 @@ export const PERMISSION_CATALOG = {
   "accounts.view": "View account lists and details",
   "accounts.create": "Create new accounts",
   "accounts.suspend": "Suspend and restore accounts",
-  "accounts.verify": "Verify account email addresses",
+  "accounts.verify": "Verify account emails and review KYC submissions",
   "accounts.revoke_sessions": "Revoke active account sessions",
   "accounts.settings": "Update account settings",
   "accounts.oidc_clients.manage": "Register OIDC clients for Accounts",

@@ -40,6 +40,10 @@ URL's origin and, outside production, logs the complete upstream URL and status 
 requests. If that URL points back to the admin app, configure the accounts backend on a
 different port and set `ACCOUNTS_API_URL` to that origin (for example,
 `http://localhost:4000`); restart both apps after changing their port configuration.
+Admins with `accounts.verify` can review pending KYC submissions from an account's
+detail page, including its submitted tier and supporting documents. Document access
+is permission-checked and proxied server-side; keep the Accounts internal secret out
+of browser code.
 
 `PAY_API_URL` must be the Spurs Pay origin (without an `/api` path). Admin 2 signs
 short-lived per-admin assertions with `PAY_ADMIN_IDENTITY_PRIVATE_KEY`; Pay verifies

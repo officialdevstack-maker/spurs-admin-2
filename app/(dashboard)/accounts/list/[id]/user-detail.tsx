@@ -190,7 +190,11 @@ export default function UserDetailView() {
     setBusy(action);
     try {
       await reviewUserKyc(user.id, status, status === "rejected" ? reason : undefined);
-      toast.success(status === "verified" ? "BVN verified." : "BVN rejected.");
+      toast.success(
+        status === "verified"
+          ? `Tier ${detail.kyc.submittedTier} verified.`
+          : `Tier ${detail.kyc.submittedTier} rejected.`,
+      );
       setKycRejectionReason("");
       setReload((value) => value + 1);
     } catch (cause) {
@@ -352,9 +356,9 @@ export default function UserDetailView() {
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle>BVN verification</CardTitle>
+              <CardTitle>KYC review</CardTitle>
               <CardDescription>
-                Review the user-submitted details before approving this BVN.
+                Review the submitted identity details and supporting documents before deciding on this tier.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -364,10 +368,25 @@ export default function UserDetailView() {
                 <div className="space-y-4">
                   <dl className="grid gap-4 sm:grid-cols-2">
                     <Field label="Status" value={detail.kyc.status} />
+                    <Field label="Verified level" value={`Tier ${detail.kyc.level} · ${detail.kyc.tier}`} />
+                    <Field label="Submitted tier" value={`Tier ${detail.kyc.submittedTier}`} />
                     <Field label="BVN" value={detail.kyc.bvnMasked} />
                     <Field label="Full name" value={detail.kyc.fullName} />
                     <Field label="Date of birth" value={detail.kyc.dateOfBirth} />
                     <Field label="Phone" value={detail.kyc.phone} />
+                    {detail.kyc.submittedTier >= 2 && (
+                      <>
+                        <Field label="ID type" value={detail.kyc.tier2IdType} />
+                        <Field label="ID number" value={detail.kyc.tier2IdMasked} />
+                      </>
+                    )}
+                    {detail.kyc.submittedTier >= 3 && (
+                      <>
+                        <Field label="Address" value={detail.kyc.address} />
+                        <Field label="State" value={detail.kyc.state} />
+                        <Field label="Address proof type" value={detail.kyc.addressProofType} />
+                      </>
+                    )}
                     <Field label="Submitted" value={formatDateTime(detail.kyc.submittedAt)} />
                     <Field label="Duplicate submissions" value={detail.kyc.duplicateCount} />
                     {detail.kyc.reviewedAt && (
@@ -378,6 +397,45 @@ export default function UserDetailView() {
                     <p className="text-sm text-destructive">
                       Rejection reason: {detail.kyc.rejectionReason}
                     </p>
+                  )}
+                  {can("accounts.verify") && detail.kyc.submittedTier > 1 && (
+                    <div className="flex flex-wrap gap-4 border-t pt-4 text-sm">
+                      {detail.kyc.documents.document && (
+                        <a
+                          href={`/api/accounts/users/${detail.user.id}/kyc/documents/document`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-primary underline underline-offset-4"
+                        >
+                          View ID document
+                        </a>
+                      )}
+                      {detail.kyc.documents.selfie && (
+                        <a
+                          href={`/api/accounts/users/${detail.user.id}/kyc/documents/selfie`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-primary underline underline-offset-4"
+                        >
+                          View selfie
+                        </a>
+                      )}
+                      {detail.kyc.documents.addressProof && (
+                        <a
+                          href={`/api/accounts/users/${detail.user.id}/kyc/documents/address-proof`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-primary underline underline-offset-4"
+                        >
+                          View proof of address
+                        </a>
+                      )}
+                      {!detail.kyc.documents.document &&
+                        !detail.kyc.documents.selfie &&
+                        !detail.kyc.documents.addressProof && (
+                          <span className="text-muted-foreground">No supporting documents were attached.</span>
+                        )}
+                    </div>
                   )}
                   {detail.kyc.status === "pending" && can("accounts.verify") && (
                     <div className="space-y-3 border-t pt-4">
@@ -402,7 +460,7 @@ export default function UserDetailView() {
                           ) : (
                             <ShieldCheck />
                           )}
-                          Approve BVN
+                          Approve KYC
                         </Button>
                         <Button
                           variant="destructive"
@@ -414,7 +472,7 @@ export default function UserDetailView() {
                           ) : (
                             <ShieldOff />
                           )}
-                          Reject BVN
+                          Reject KYC
                         </Button>
                       </div>
                     </div>

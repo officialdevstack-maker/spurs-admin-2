@@ -17,6 +17,7 @@ const ALLOWED: Rule[] = [
   { method: "POST", pattern: /^users$/ },
   { method: "GET", pattern: /^activity$/ },
   { method: "GET", pattern: /^users\/\d+$/ },
+  { method: "GET", pattern: /^users\/\d+\/kyc\/documents\/(document|selfie|address-proof)$/ },
   { method: "POST", pattern: /^users\/\d+\/kyc$/ },
   {
     method: "POST",
@@ -31,6 +32,9 @@ function permissionFor(subpath: string, method: string): string | null {
   if (method === "GET" && /^stats\//.test(subpath)) return "accounts.view";
   if (method === "GET" && /^activity$/.test(subpath)) return "accounts.view";
   if (method === "GET" && /^users\/\d+$/.test(subpath)) return "accounts.view";
+  if (method === "GET" && /^users\/\d+\/kyc\/documents\/(document|selfie|address-proof)$/.test(subpath)) {
+    return "accounts.verify";
+  }
   if (method === "POST" && /^users\/\d+\/(suspend|unsuspend)$/.test(subpath)) {
     return "accounts.suspend";
   }
@@ -112,8 +116,42 @@ async function handler(
       admin.email,
     );
 
+    const isKycDocument =
+      request.method === "GET" &&
+      /^users\/\d+\/kyc\/documents\/(document|selfie|address-proof)$/.test(subpath);
     const rejected = response.status === 401 || response.status === 403;
     const status = rejected ? 502 : response.status;
+    if (isKycDocument) {
+      if (rejected) {
+        return NextResponse.json(
+          { message: "Accounts service credentials rejected." },
+          { status: 502, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      if (!response.ok) {
+        return NextResponse.json(
+          { message: response.status === 404 ? "KYC document not found." : "Could not retrieve the KYC document." },
+          { status: response.status === 404 ? 404 : 502, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+      if (!contentType || !["image/png", "image/jpeg", "application/pdf"].includes(contentType) || !response.body) {
+        return NextResponse.json(
+          { message: "Accounts service returned an unsupported KYC document." },
+          { status: 502, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      return new NextResponse(response.body, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": "inline",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
     const body = rejected
       ? JSON.stringify({ message: "Accounts service credentials rejected." })
       : await response.text();
