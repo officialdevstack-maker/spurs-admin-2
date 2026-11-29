@@ -9,7 +9,7 @@ import type { SessionUser } from "@/lib/session";
 import { getActivePolicy } from "@/lib/pay-policy";
 import { getServiceClientsEnv } from "@/lib/pay-service-clients";
 
-export type PayProvider = "sandbox" | "flutterwave";
+export type PayProvider = "sandbox" | "flutterwave" | "paymentpoint";
 
 const SERVICE_CLIENT_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -48,6 +48,10 @@ type StoredPayProviderSettings = {
   provider?: PayProvider;
   flutterwaveSecretKeyEnc?: string;
   flutterwaveWebhookSecretEnc?: string;
+  paymentpointApiKeyEnc?: string;
+  paymentpointApiSecretEnc?: string;
+  paymentpointBusinessIdEnc?: string;
+  paymentpointWebhookSecretEnc?: string;
   serviceClients?: string;
 };
 
@@ -55,6 +59,10 @@ export type PayProviderSettings = {
   provider: PayProvider;
   flutterwaveSecretKeySet: boolean;
   flutterwaveWebhookSecretSet: boolean;
+  paymentpointApiKeySet: boolean;
+  paymentpointApiSecretSet: boolean;
+  paymentpointBusinessIdSet: boolean;
+  paymentpointWebhookSecretSet: boolean;
   serviceClients: string;
 };
 
@@ -71,15 +79,27 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
 
   const stored = value as Record<string, unknown>;
   const provider = stored.provider;
-  if (provider !== undefined && provider !== "sandbox" && provider !== "flutterwave") {
+  if (
+    provider !== undefined &&
+    provider !== "sandbox" &&
+    provider !== "flutterwave" &&
+    provider !== "paymentpoint"
+  ) {
     throw new Error("Stored Pay provider is not supported");
   }
 
   const encryptedSecretKey = stored.flutterwaveSecretKeyEnc;
   const encryptedWebhookSecret = stored.flutterwaveWebhookSecretEnc;
+  const paymentpointCredentials = [
+    stored.paymentpointApiKeyEnc,
+    stored.paymentpointApiSecretEnc,
+    stored.paymentpointBusinessIdEnc,
+    stored.paymentpointWebhookSecretEnc,
+  ];
   if (
     (encryptedSecretKey !== undefined && typeof encryptedSecretKey !== "string") ||
-    (encryptedWebhookSecret !== undefined && typeof encryptedWebhookSecret !== "string")
+    (encryptedWebhookSecret !== undefined && typeof encryptedWebhookSecret !== "string") ||
+    paymentpointCredentials.some((credential) => credential !== undefined && typeof credential !== "string")
   ) {
     throw new Error("Stored Pay credentials have an invalid format");
   }
@@ -100,6 +120,10 @@ function publicSettings(stored: StoredPayProviderSettings): PayProviderSettings 
     provider: provider ?? "sandbox",
     flutterwaveSecretKeySet: Boolean(flutterwaveSecretKeyEnc),
     flutterwaveWebhookSecretSet: Boolean(flutterwaveWebhookSecretEnc),
+    paymentpointApiKeySet: Boolean(stored.paymentpointApiKeyEnc),
+    paymentpointApiSecretSet: Boolean(stored.paymentpointApiSecretEnc),
+    paymentpointBusinessIdSet: Boolean(stored.paymentpointBusinessIdEnc),
+    paymentpointWebhookSecretSet: Boolean(stored.paymentpointWebhookSecretEnc),
     serviceClients: normaliseServiceClients(serviceClients),
   };
 }
@@ -109,7 +133,15 @@ export async function getPayProviderSettings(): Promise<PayProviderSettings> {
 }
 
 export async function getPayProviderConfig(): Promise<Record<string, string>> {
-  const { provider, flutterwaveSecretKeyEnc, flutterwaveWebhookSecretEnc } = await readStored();
+  const {
+    provider,
+    flutterwaveSecretKeyEnc,
+    flutterwaveWebhookSecretEnc,
+    paymentpointApiKeyEnc,
+    paymentpointApiSecretEnc,
+    paymentpointBusinessIdEnc,
+    paymentpointWebhookSecretEnc,
+  } = await readStored();
   const activePolicy = await getActivePolicy();
   const managedServiceClients = await getServiceClientsEnv();
   const policy = activePolicy.config;
@@ -121,6 +153,14 @@ export async function getPayProviderConfig(): Promise<Record<string, string>> {
     PAY_FLUTTERWAVE_WEBHOOK_SECRET: flutterwaveWebhookSecretEnc
       ? decryptSecret(flutterwaveWebhookSecretEnc)
       : "",
+    PAY_PAYMENTPOINT_API_KEY: paymentpointApiKeyEnc ? decryptSecret(paymentpointApiKeyEnc) : "",
+    PAY_PAYMENTPOINT_API_SECRET: paymentpointApiSecretEnc ? decryptSecret(paymentpointApiSecretEnc) : "",
+    PAY_PAYMENTPOINT_BUSINESS_ID: paymentpointBusinessIdEnc ? decryptSecret(paymentpointBusinessIdEnc) : "",
+    PAY_PAYMENTPOINT_WEBHOOK_SECRET: paymentpointWebhookSecretEnc
+      ? decryptSecret(paymentpointWebhookSecretEnc)
+      : paymentpointApiSecretEnc
+        ? decryptSecret(paymentpointApiSecretEnc)
+        : "",
     SERVICE_CLIENTS: managedServiceClients,
     PAY_POLICY: JSON.stringify({ version: activePolicy.version, ...policy }),
     PAY_CARD_FUNDING_BPS: String(policy.fees.cardFundingBps),
@@ -139,14 +179,28 @@ export async function savePayProviderSettings(
     provider: PayProvider;
     secretKey?: string;
     webhookSecret?: string;
+    paymentpointApiKey?: string;
+    paymentpointApiSecret?: string;
+    paymentpointBusinessId?: string;
+    paymentpointWebhookSecret?: string;
     clearSecretKey?: boolean;
     clearWebhookSecret?: boolean;
+    clearPaymentpointApiKey?: boolean;
+    clearPaymentpointApiSecret?: boolean;
+    clearPaymentpointBusinessId?: boolean;
+    clearPaymentpointWebhookSecret?: boolean;
     serviceClients?: string;
   },
   audit: { admin: SessionUser; request: Request; reason: string },
 ) {
   const secretKeyEnc = input.secretKey ? encryptSecret(input.secretKey) : null;
   const webhookSecretEnc = input.webhookSecret ? encryptSecret(input.webhookSecret) : null;
+  const paymentpointApiKeyEnc = input.paymentpointApiKey ? encryptSecret(input.paymentpointApiKey) : null;
+  const paymentpointApiSecretEnc = input.paymentpointApiSecret ? encryptSecret(input.paymentpointApiSecret) : null;
+  const paymentpointBusinessIdEnc = input.paymentpointBusinessId ? encryptSecret(input.paymentpointBusinessId) : null;
+  const paymentpointWebhookSecretEnc = input.paymentpointWebhookSecret
+    ? encryptSecret(input.paymentpointWebhookSecret)
+    : null;
   const serviceClients = input.serviceClients !== undefined ? validateServiceClientValue(input.serviceClients) : undefined;
   const value = JSON.stringify({
     provider: input.provider,
@@ -164,7 +218,15 @@ export async function savePayProviderSettings(
          $1::jsonb || CASE WHEN $2::text IS NULL THEN '{}'::jsonb
                            ELSE jsonb_build_object('flutterwaveSecretKeyEnc', $2::text) END ||
          CASE WHEN $3::text IS NULL THEN '{}'::jsonb
-              ELSE jsonb_build_object('flutterwaveWebhookSecretEnc', $3::text) END,
+              ELSE jsonb_build_object('flutterwaveWebhookSecretEnc', $3::text) END ||
+         CASE WHEN $7::text IS NULL THEN '{}'::jsonb
+              ELSE jsonb_build_object('paymentpointApiKeyEnc', $7::text) END ||
+         CASE WHEN $8::text IS NULL THEN '{}'::jsonb
+              ELSE jsonb_build_object('paymentpointApiSecretEnc', $8::text) END ||
+         CASE WHEN $9::text IS NULL THEN '{}'::jsonb
+              ELSE jsonb_build_object('paymentpointBusinessIdEnc', $9::text) END ||
+         CASE WHEN $10::text IS NULL THEN '{}'::jsonb
+              ELSE jsonb_build_object('paymentpointWebhookSecretEnc', $10::text) END,
          $5,
          now()
        )
@@ -191,6 +253,34 @@ export async function savePayProviderSettings(
                    settings.value->'flutterwaveWebhookSecretEnc'
                  )
                ELSE '{}'::jsonb
+             END ||
+             CASE
+               WHEN $11::boolean THEN '{}'::jsonb
+               WHEN $7::text IS NOT NULL THEN jsonb_build_object('paymentpointApiKeyEnc', $7::text)
+               WHEN settings.value ? 'paymentpointApiKeyEnc'
+                 THEN jsonb_build_object('paymentpointApiKeyEnc', settings.value->'paymentpointApiKeyEnc')
+               ELSE '{}'::jsonb
+             END ||
+             CASE
+               WHEN $12::boolean THEN '{}'::jsonb
+               WHEN $8::text IS NOT NULL THEN jsonb_build_object('paymentpointApiSecretEnc', $8::text)
+               WHEN settings.value ? 'paymentpointApiSecretEnc'
+                 THEN jsonb_build_object('paymentpointApiSecretEnc', settings.value->'paymentpointApiSecretEnc')
+               ELSE '{}'::jsonb
+             END ||
+             CASE
+               WHEN $13::boolean THEN '{}'::jsonb
+               WHEN $9::text IS NOT NULL THEN jsonb_build_object('paymentpointBusinessIdEnc', $9::text)
+               WHEN settings.value ? 'paymentpointBusinessIdEnc'
+                 THEN jsonb_build_object('paymentpointBusinessIdEnc', settings.value->'paymentpointBusinessIdEnc')
+               ELSE '{}'::jsonb
+             END ||
+             CASE
+               WHEN $14::boolean THEN '{}'::jsonb
+               WHEN $10::text IS NOT NULL THEN jsonb_build_object('paymentpointWebhookSecretEnc', $10::text)
+               WHEN settings.value ? 'paymentpointWebhookSecretEnc'
+                 THEN jsonb_build_object('paymentpointWebhookSecretEnc', settings.value->'paymentpointWebhookSecretEnc')
+               ELSE '{}'::jsonb
              END,
              updated_by = $5,
              updated_at = now()`,
@@ -201,6 +291,14 @@ export async function savePayProviderSettings(
         input.clearSecretKey === true,
         audit.admin.id,
         input.clearWebhookSecret === true,
+        paymentpointApiKeyEnc,
+        paymentpointApiSecretEnc,
+        paymentpointBusinessIdEnc,
+        paymentpointWebhookSecretEnc,
+        input.clearPaymentpointApiKey === true,
+        input.clearPaymentpointApiSecret === true,
+        input.clearPaymentpointBusinessId === true,
+        input.clearPaymentpointWebhookSecret === true,
       ],
     );
     const after = publicSettings(await readStored(client));

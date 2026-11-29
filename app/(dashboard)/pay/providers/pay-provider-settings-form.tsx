@@ -18,6 +18,15 @@ import {
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
 
+type PaymentPointDraft = {
+  apiKey: string;
+  apiSecret: string;
+  businessId: string;
+  webhookSecret: string;
+};
+
+type PaymentPointClear = Record<keyof PaymentPointDraft, boolean>;
+
 export default function PayProviderSettingsForm() {
   const [settings, setSettings] = React.useState<PayProviderSettings | null>(null);
   const [secretKey, setSecretKey] = React.useState("");
@@ -25,6 +34,18 @@ export default function PayProviderSettingsForm() {
   const [reason, setReason] = React.useState("");
   const [clearSecretKey, setClearSecretKey] = React.useState(false);
   const [clearWebhookSecret, setClearWebhookSecret] = React.useState(false);
+  const [paymentpoint, setPaymentpoint] = React.useState<PaymentPointDraft>({
+    apiKey: "",
+    apiSecret: "",
+    businessId: "",
+    webhookSecret: "",
+  });
+  const [clearPaymentpoint, setClearPaymentpoint] = React.useState<PaymentPointClear>({
+    apiKey: false,
+    apiSecret: false,
+    businessId: false,
+    webhookSecret: false,
+  });
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
@@ -54,8 +75,16 @@ export default function PayProviderSettingsForm() {
         reason,
         secretKey: secretKey || undefined,
         webhookSecret: webhookSecret || undefined,
+        paymentpointApiKey: paymentpoint.apiKey || undefined,
+        paymentpointApiSecret: paymentpoint.apiSecret || undefined,
+        paymentpointBusinessId: paymentpoint.businessId || undefined,
+        paymentpointWebhookSecret: paymentpoint.webhookSecret || undefined,
         clearSecretKey,
         clearWebhookSecret,
+        clearPaymentpointApiKey: clearPaymentpoint.apiKey,
+        clearPaymentpointApiSecret: clearPaymentpoint.apiSecret,
+        clearPaymentpointBusinessId: clearPaymentpoint.businessId,
+        clearPaymentpointWebhookSecret: clearPaymentpoint.webhookSecret,
       });
       setSettings(saved);
       setSecretKey("");
@@ -63,6 +92,8 @@ export default function PayProviderSettingsForm() {
       setReason("");
       setClearSecretKey(false);
       setClearWebhookSecret(false);
+      setPaymentpoint({ apiKey: "", apiSecret: "", businessId: "", webhookSecret: "" });
+      setClearPaymentpoint({ apiKey: false, apiSecret: false, businessId: false, webhookSecret: false });
       toast.success("Pay provider settings saved.");
     } catch (cause) {
       setError(message(cause));
@@ -98,13 +129,15 @@ export default function PayProviderSettingsForm() {
               value={settings.provider}
               disabled={saving}
               onChange={(event) => {
-                const provider =
-                  event.target.value === "flutterwave" ? "flutterwave" : "sandbox";
+                const provider = event.target.value === "flutterwave" || event.target.value === "paymentpoint"
+                  ? event.target.value
+                  : "sandbox";
                 setSettings({ ...settings, provider });
               }}
             >
               <option value="sandbox">Sandbox</option>
               <option value="flutterwave">Flutterwave</option>
+              <option value="paymentpoint">PaymentPoint</option>
             </select>
           </div>
 
@@ -167,6 +200,118 @@ export default function PayProviderSettingsForm() {
                   </label>
                 )}
               </div>
+          </div>
+
+          <div className="space-y-5 border-t pt-5">
+            <h3 className="text-sm font-medium">PaymentPoint credentials</h3>
+            <p className="text-sm text-muted-foreground">
+              PaymentPoint uses dynamic virtual accounts for checkout. Leave saved fields blank to keep them.
+              The API secret is used to verify webhooks unless you enter a separate signing secret.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="paymentpoint-api-key">API key</Label>
+              <Input
+                id="paymentpoint-api-key"
+                type="password"
+                autoComplete="new-password"
+                placeholder={settings.paymentpointApiKeySet ? "Saved" : "Enter API key"}
+                value={paymentpoint.apiKey}
+                disabled={saving || clearPaymentpoint.apiKey}
+                onChange={(event) => setPaymentpoint({ ...paymentpoint, apiKey: event.target.value })}
+              />
+              {settings.paymentpointApiKeySet && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={clearPaymentpoint.apiKey}
+                    disabled={saving}
+                    onChange={(event) => {
+                      setClearPaymentpoint({ ...clearPaymentpoint, apiKey: event.target.checked });
+                      if (event.target.checked) setPaymentpoint({ ...paymentpoint, apiKey: "" });
+                    }}
+                  />
+                  Remove the saved API key
+                </label>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="paymentpoint-api-secret">API secret</Label>
+              <Input
+                id="paymentpoint-api-secret"
+                type="password"
+                autoComplete="new-password"
+                placeholder={settings.paymentpointApiSecretSet ? "Saved" : "Enter API secret"}
+                value={paymentpoint.apiSecret}
+                disabled={saving || clearPaymentpoint.apiSecret}
+                onChange={(event) => setPaymentpoint({ ...paymentpoint, apiSecret: event.target.value })}
+              />
+              {settings.paymentpointApiSecretSet && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={clearPaymentpoint.apiSecret}
+                    disabled={saving}
+                    onChange={(event) => {
+                      setClearPaymentpoint({ ...clearPaymentpoint, apiSecret: event.target.checked });
+                      if (event.target.checked) setPaymentpoint({ ...paymentpoint, apiSecret: "" });
+                    }}
+                  />
+                  Remove the saved API secret
+                </label>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="paymentpoint-business-id">Business ID</Label>
+              <Input
+                id="paymentpoint-business-id"
+                type="password"
+                autoComplete="new-password"
+                placeholder={settings.paymentpointBusinessIdSet ? "Saved" : "Enter business ID"}
+                value={paymentpoint.businessId}
+                disabled={saving || clearPaymentpoint.businessId}
+                onChange={(event) => setPaymentpoint({ ...paymentpoint, businessId: event.target.value })}
+              />
+              {settings.paymentpointBusinessIdSet && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={clearPaymentpoint.businessId}
+                    disabled={saving}
+                    onChange={(event) => {
+                      setClearPaymentpoint({ ...clearPaymentpoint, businessId: event.target.checked });
+                      if (event.target.checked) setPaymentpoint({ ...paymentpoint, businessId: "" });
+                    }}
+                  />
+                  Remove the saved business ID
+                </label>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="paymentpoint-webhook-secret">Webhook signing secret (optional)</Label>
+              <Input
+                id="paymentpoint-webhook-secret"
+                type="password"
+                autoComplete="new-password"
+                placeholder={settings.paymentpointWebhookSecretSet ? "Saved" : "Uses API secret by default"}
+                value={paymentpoint.webhookSecret}
+                disabled={saving || clearPaymentpoint.webhookSecret}
+                onChange={(event) => setPaymentpoint({ ...paymentpoint, webhookSecret: event.target.value })}
+              />
+              {settings.paymentpointWebhookSecretSet && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={clearPaymentpoint.webhookSecret}
+                    disabled={saving}
+                    onChange={(event) => {
+                      setClearPaymentpoint({ ...clearPaymentpoint, webhookSecret: event.target.checked });
+                      if (event.target.checked) setPaymentpoint({ ...paymentpoint, webhookSecret: "" });
+                    }}
+                  />
+                  Remove the saved webhook signing secret
+                </label>
+              )}
+            </div>
           </div>
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

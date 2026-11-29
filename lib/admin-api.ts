@@ -28,9 +28,13 @@ export type EmailSettings = {
 };
 
 export type PayProviderSettings = {
-  provider: "sandbox" | "flutterwave";
+  provider: "sandbox" | "flutterwave" | "paymentpoint";
   flutterwaveSecretKeySet: boolean;
   flutterwaveWebhookSecretSet: boolean;
+  paymentpointApiKeySet: boolean;
+  paymentpointApiSecretSet: boolean;
+  paymentpointBusinessIdSet: boolean;
+  paymentpointWebhookSecretSet: boolean;
   serviceClients: string;
 };
 
@@ -144,8 +148,16 @@ export const updatePayProviderSettings = (
     reason: string;
     secretKey?: string;
     webhookSecret?: string;
+    paymentpointApiKey?: string;
+    paymentpointApiSecret?: string;
+    paymentpointBusinessId?: string;
+    paymentpointWebhookSecret?: string;
     clearSecretKey?: boolean;
     clearWebhookSecret?: boolean;
+    clearPaymentpointApiKey?: boolean;
+    clearPaymentpointApiSecret?: boolean;
+    clearPaymentpointBusinessId?: boolean;
+    clearPaymentpointWebhookSecret?: boolean;
     serviceClients?: string;
   },
 ) =>

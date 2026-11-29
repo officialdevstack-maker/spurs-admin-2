@@ -42,7 +42,8 @@ export async function PUT(request: Request) {
     }
     if (
       values.provider !== "sandbox" &&
-      values.provider !== "flutterwave"
+      values.provider !== "flutterwave" &&
+      values.provider !== "paymentpoint"
     ) {
       return NextResponse.json({ message: "Unsupported provider." }, { status: 422 });
     }
@@ -52,6 +53,15 @@ export async function PUT(request: Request) {
       (values.clearSecretKey !== undefined && typeof values.clearSecretKey !== "boolean") ||
       (values.clearWebhookSecret !== undefined &&
         typeof values.clearWebhookSecret !== "boolean") ||
+      (values.paymentpointApiKey !== undefined && typeof values.paymentpointApiKey !== "string") ||
+      (values.paymentpointApiSecret !== undefined && typeof values.paymentpointApiSecret !== "string") ||
+      (values.paymentpointBusinessId !== undefined && typeof values.paymentpointBusinessId !== "string") ||
+      (values.paymentpointWebhookSecret !== undefined && typeof values.paymentpointWebhookSecret !== "string") ||
+      (values.clearPaymentpointApiKey !== undefined && typeof values.clearPaymentpointApiKey !== "boolean") ||
+      (values.clearPaymentpointApiSecret !== undefined && typeof values.clearPaymentpointApiSecret !== "boolean") ||
+      (values.clearPaymentpointBusinessId !== undefined && typeof values.clearPaymentpointBusinessId !== "boolean") ||
+      (values.clearPaymentpointWebhookSecret !== undefined &&
+        typeof values.clearPaymentpointWebhookSecret !== "boolean") ||
       (values.serviceClients !== undefined && typeof values.serviceClients !== "string")
     ) {
       return NextResponse.json({ message: "Invalid provider credentials." }, { status: 422 });
@@ -60,16 +70,38 @@ export async function PUT(request: Request) {
     const secretKey = typeof values.secretKey === "string" ? values.secretKey.trim() : "";
     const webhookSecret =
       typeof values.webhookSecret === "string" ? values.webhookSecret.trim() : "";
+    const paymentpointApiKey =
+      typeof values.paymentpointApiKey === "string" ? values.paymentpointApiKey.trim() : "";
+    const paymentpointApiSecret =
+      typeof values.paymentpointApiSecret === "string" ? values.paymentpointApiSecret.trim() : "";
+    const paymentpointBusinessId =
+      typeof values.paymentpointBusinessId === "string" ? values.paymentpointBusinessId.trim() : "";
+    const paymentpointWebhookSecret =
+      typeof values.paymentpointWebhookSecret === "string"
+        ? values.paymentpointWebhookSecret.trim()
+        : "";
     const serviceClients = typeof values.serviceClients === "string" ? values.serviceClients.trim() : "";
     const clearSecretKey = values.clearSecretKey === true;
     const clearWebhookSecret = values.clearWebhookSecret === true;
+    const clearPaymentpointApiKey = values.clearPaymentpointApiKey === true;
+    const clearPaymentpointApiSecret = values.clearPaymentpointApiSecret === true;
+    const clearPaymentpointBusinessId = values.clearPaymentpointBusinessId === true;
+    const clearPaymentpointWebhookSecret = values.clearPaymentpointWebhookSecret === true;
 
     if (
       secretKey.length > 2048 ||
       webhookSecret.length > 2048 ||
+      paymentpointApiKey.length > 2048 ||
+      paymentpointApiSecret.length > 2048 ||
+      paymentpointBusinessId.length > 2048 ||
+      paymentpointWebhookSecret.length > 2048 ||
       serviceClients.length > 8192 ||
       (secretKey && clearSecretKey) ||
-      (webhookSecret && clearWebhookSecret)
+      (webhookSecret && clearWebhookSecret) ||
+      (paymentpointApiKey && clearPaymentpointApiKey) ||
+      (paymentpointApiSecret && clearPaymentpointApiSecret) ||
+      (paymentpointBusinessId && clearPaymentpointBusinessId) ||
+      (paymentpointWebhookSecret && clearPaymentpointWebhookSecret)
     ) {
       return NextResponse.json(
         { message: "Credential values are invalid or too long." },
@@ -124,14 +156,40 @@ export async function PUT(request: Request) {
         );
       }
     }
+    if (values.provider === "paymentpoint") {
+      const current = await getPayProviderSettings();
+      const hasApiKey = paymentpointApiKey.length > 0 ||
+        (current.paymentpointApiKeySet && !clearPaymentpointApiKey);
+      const hasApiSecret = paymentpointApiSecret.length > 0 ||
+        (current.paymentpointApiSecretSet && !clearPaymentpointApiSecret);
+      const hasBusinessId = paymentpointBusinessId.length > 0 ||
+        (current.paymentpointBusinessIdSet && !clearPaymentpointBusinessId);
+      const hasWebhookSecret = paymentpointWebhookSecret.length > 0 ||
+        (current.paymentpointWebhookSecretSet && !clearPaymentpointWebhookSecret) ||
+        (hasApiSecret && !clearPaymentpointApiSecret);
+      if (!hasApiKey || !hasApiSecret || !hasBusinessId || !hasWebhookSecret) {
+        return NextResponse.json(
+          { message: "PaymentPoint requires an API key, API secret, business ID, and webhook secret before it can be enabled." },
+          { status: 422 },
+        );
+      }
+    }
 
     await savePayProviderSettings(
       {
         provider: values.provider,
         secretKey,
         webhookSecret,
+        paymentpointApiKey,
+        paymentpointApiSecret,
+        paymentpointBusinessId,
+        paymentpointWebhookSecret,
         clearSecretKey,
         clearWebhookSecret,
+        clearPaymentpointApiKey,
+        clearPaymentpointApiSecret,
+        clearPaymentpointBusinessId,
+        clearPaymentpointWebhookSecret,
         serviceClients,
       },
       { admin: guard.admin, request, reason },
