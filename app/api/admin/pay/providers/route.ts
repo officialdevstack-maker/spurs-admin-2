@@ -56,6 +56,12 @@ export async function PUT(request: Request) {
         { status: 422 },
       );
     }
+    if (values.provider === "paymentpoint" && !process.env.PAY_API_URL?.trim()) {
+      return NextResponse.json(
+        { message: "Configure PAY_API_URL in Admin 2 before enabling PaymentPoint webhooks." },
+        { status: 422 },
+      );
+    }
     if (
       (values.secretKey !== undefined && typeof values.secretKey !== "string") ||
       (values.webhookSecret !== undefined && typeof values.webhookSecret !== "string") ||
