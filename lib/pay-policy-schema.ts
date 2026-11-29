@@ -10,6 +10,8 @@ export const RATE_RULE_NAMES = [
   "internal_admin",
   "checkout_api",
   "checkout_pay",
+  "send_intent",
+  "funding_create",
 ] as const;
 
 export type RateRuleName = (typeof RATE_RULE_NAMES)[number];
@@ -58,6 +60,8 @@ export const DEFAULT_POLICY: PayPolicy = {
     internal_admin: { limit: 120, windowSeconds: 60 },
     checkout_api: { limit: 300, windowSeconds: 60 },
     checkout_pay: { limit: 20, windowSeconds: 60 },
+    send_intent: { limit: 10, windowSeconds: 60 },
+    funding_create: { limit: 10, windowSeconds: 60 },
   },
   methods: { wallet: false, card: false, bankTransfer: true },
 };
@@ -98,6 +102,10 @@ export function parsePolicy(value: unknown): PayPolicy | string {
   const rules = {} as PayPolicy["rateLimits"];
   for (const name of RATE_RULE_NAMES) {
     const rule = rateLimits[name];
+    if (rule === undefined && (name === "send_intent" || name === "funding_create")) {
+      rules[name] = DEFAULT_POLICY.rateLimits[name];
+      continue;
+    }
     if (!isRecord(rule) || !isInt(rule.limit, 1, 100_000) || !isInt(rule.windowSeconds, 1, 86_400)) {
       return `Rate limit "${name}" needs a limit of 1 to 100000 and a window of 1 to 86400 seconds.`;
     }
