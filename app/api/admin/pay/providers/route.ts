@@ -48,6 +48,15 @@ export async function PUT(request: Request) {
       return NextResponse.json({ message: "Unsupported provider." }, { status: 422 });
     }
     if (
+      values.provider !== "sandbox" &&
+      !process.env.ACCOUNTS_INTERNAL_SECRET?.trim()
+    ) {
+      return NextResponse.json(
+        { message: "Configure the Accounts internal secret in Admin 2 before enabling a payment provider." },
+        { status: 422 },
+      );
+    }
+    if (
       (values.secretKey !== undefined && typeof values.secretKey !== "string") ||
       (values.webhookSecret !== undefined && typeof values.webhookSecret !== "string") ||
       (values.clearSecretKey !== undefined && typeof values.clearSecretKey !== "boolean") ||
@@ -169,7 +178,7 @@ export async function PUT(request: Request) {
         (hasApiSecret && !clearPaymentpointApiSecret);
       if (!hasApiKey || !hasApiSecret || !hasBusinessId || !hasWebhookSecret) {
         return NextResponse.json(
-          { message: "PaymentPoint requires an API key, API secret, business ID, and webhook secret before it can be enabled." },
+          { message: "PaymentPoint requires an API key, API secret, and business ID before it can be enabled." },
           { status: 422 },
         );
       }

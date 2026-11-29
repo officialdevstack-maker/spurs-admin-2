@@ -60,6 +60,14 @@ them. Admin 2 continues to use its normal per-admin email/password sign-in. Pay 
 changes require a password re-check if the last sign-in was more than five minutes ago,
 and record a reason plus redacted before/after values in the audit log.
 
+The Pay providers page supports Flutterwave and PaymentPoint. PaymentPoint requires
+its API key, API secret, and business ID; the webhook signing secret can be entered
+separately or will default to the API secret. These values are encrypted in Admin 2's
+settings store and delivered only to Pay's server configuration endpoint. The settings
+page displays the webhook URL for copying into PaymentPoint; keep that URL private.
+Real providers also require the existing `ACCOUNTS_INTERNAL_SECRET` so Pay can read
+verified BVN and contact details from Accounts through the server-only config endpoint.
+
 Block Busters administration follows the same API-only trust boundary: Admin 2 signs
 short-lived per-admin identities with `BLOCKBUSTERS_ADMIN_IDENTITY_PRIVATE_KEY`, and
 Block Busters verifies them with `ADMIN_IDENTITY_PUBLIC_KEY`. Admin 2 never connects

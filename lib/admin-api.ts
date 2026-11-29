@@ -35,6 +35,7 @@ export type PayProviderSettings = {
   paymentpointApiSecretSet: boolean;
   paymentpointBusinessIdSet: boolean;
   paymentpointWebhookSecretSet: boolean;
+  paymentpointWebhookUrl: string;
   serviceClients: string;
 };
 

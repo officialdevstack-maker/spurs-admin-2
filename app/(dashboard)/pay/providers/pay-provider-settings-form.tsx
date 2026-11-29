@@ -209,6 +209,17 @@ export default function PayProviderSettingsForm() {
               The API secret is used to verify webhooks unless you enter a separate signing secret.
             </p>
             <div className="space-y-2">
+              <Label htmlFor="paymentpoint-webhook-url">PaymentPoint webhook URL</Label>
+              <Input
+                id="paymentpoint-webhook-url"
+                readOnly
+                value={settings.paymentpointWebhookUrl || "Save PaymentPoint API credentials to generate the URL"}
+              />
+              <p className="text-xs text-muted-foreground">
+                Copy this URL into the PaymentPoint dashboard. It contains the webhook token; treat it as a secret.
+              </p>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="paymentpoint-api-key">API key</Label>
               <Input
                 id="paymentpoint-api-key"

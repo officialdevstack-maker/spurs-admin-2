@@ -44,6 +44,12 @@ function validateServiceClientValue(value: string): string {
   return cleaned;
 }
 
+function storedCredential(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") throw new Error("Stored Pay credentials have an invalid format");
+  return value;
+}
+
 type StoredPayProviderSettings = {
   provider?: PayProvider;
   flutterwaveSecretKeyEnc?: string;
@@ -63,6 +69,7 @@ export type PayProviderSettings = {
   paymentpointApiSecretSet: boolean;
   paymentpointBusinessIdSet: boolean;
   paymentpointWebhookSecretSet: boolean;
+  paymentpointWebhookUrl: string;
   serviceClients: string;
 };
 
@@ -88,21 +95,12 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
     throw new Error("Stored Pay provider is not supported");
   }
 
-  const encryptedSecretKey = stored.flutterwaveSecretKeyEnc;
-  const encryptedWebhookSecret = stored.flutterwaveWebhookSecretEnc;
-  const paymentpointCredentials = [
-    stored.paymentpointApiKeyEnc,
-    stored.paymentpointApiSecretEnc,
-    stored.paymentpointBusinessIdEnc,
-    stored.paymentpointWebhookSecretEnc,
-  ];
-  if (
-    (encryptedSecretKey !== undefined && typeof encryptedSecretKey !== "string") ||
-    (encryptedWebhookSecret !== undefined && typeof encryptedWebhookSecret !== "string") ||
-    paymentpointCredentials.some((credential) => credential !== undefined && typeof credential !== "string")
-  ) {
-    throw new Error("Stored Pay credentials have an invalid format");
-  }
+  const encryptedSecretKey = storedCredential(stored.flutterwaveSecretKeyEnc);
+  const encryptedWebhookSecret = storedCredential(stored.flutterwaveWebhookSecretEnc);
+  const paymentpointApiKeyEnc = storedCredential(stored.paymentpointApiKeyEnc);
+  const paymentpointApiSecretEnc = storedCredential(stored.paymentpointApiSecretEnc);
+  const paymentpointBusinessIdEnc = storedCredential(stored.paymentpointBusinessIdEnc);
+  const paymentpointWebhookSecretEnc = storedCredential(stored.paymentpointWebhookSecretEnc);
 
   const serviceClients = normaliseServiceClients(stored.serviceClients);
 
@@ -110,6 +108,10 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
     provider,
     flutterwaveSecretKeyEnc: encryptedSecretKey,
     flutterwaveWebhookSecretEnc: encryptedWebhookSecret,
+    paymentpointApiKeyEnc,
+    paymentpointApiSecretEnc,
+    paymentpointBusinessIdEnc,
+    paymentpointWebhookSecretEnc,
     serviceClients,
   };
 }
@@ -124,12 +126,24 @@ function publicSettings(stored: StoredPayProviderSettings): PayProviderSettings 
     paymentpointApiSecretSet: Boolean(stored.paymentpointApiSecretEnc),
     paymentpointBusinessIdSet: Boolean(stored.paymentpointBusinessIdEnc),
     paymentpointWebhookSecretSet: Boolean(stored.paymentpointWebhookSecretEnc),
+    paymentpointWebhookUrl: "",
     serviceClients: normaliseServiceClients(serviceClients),
   };
 }
 
 export async function getPayProviderSettings(): Promise<PayProviderSettings> {
-  return publicSettings(await readStored());
+  const stored = await readStored();
+  const webhookSecret = stored.paymentpointWebhookSecretEnc ?? stored.paymentpointApiSecretEnc;
+  let paymentpointWebhookUrl = "";
+  if (webhookSecret) {
+    const baseUrl = process.env.PAY_API_URL?.trim();
+    if (!baseUrl) throw new Error("PAY_API_URL is not configured");
+    const url = new URL("/api/webhooks/provider", baseUrl);
+    url.searchParams.set("provider", "paymentpoint");
+    url.searchParams.set("token", decryptSecret(webhookSecret));
+    paymentpointWebhookUrl = url.toString();
+  }
+  return { ...publicSettings(stored), paymentpointWebhookUrl };
 }
 
 export async function getPayProviderConfig(): Promise<Record<string, string>> {
@@ -147,6 +161,7 @@ export async function getPayProviderConfig(): Promise<Record<string, string>> {
   const policy = activePolicy.config;
   return {
     PAY_PROVIDER: provider ?? "sandbox",
+    PAY_ACCOUNTS_INTERNAL_SECRET: process.env.ACCOUNTS_INTERNAL_SECRET?.trim() ?? "",
     PAY_FLUTTERWAVE_SECRET_KEY: flutterwaveSecretKeyEnc
       ? decryptSecret(flutterwaveSecretKeyEnc)
       : "",
