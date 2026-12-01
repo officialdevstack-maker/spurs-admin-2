@@ -33,7 +33,7 @@ const DefaultStatsCard = (props?: DefaultStatsCardProps) => {
           <CardContent className="grid grid-cols-3 gap-4 ">
           {
             Object.entries(remappedValues).map(([key, value]) => (
-            <div className="border-r border-muted-foreground/50 last:border-r-0">
+            <div key={key} className="border-r border-muted-foreground/50 last:border-r-0">
               <label htmlFor="value-1">
                 {key}
               </label>
