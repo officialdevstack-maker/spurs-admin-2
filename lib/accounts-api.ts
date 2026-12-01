@@ -149,6 +149,7 @@ export const reviewUserKyc = (
 
 export type AccountSettings = {
   registration_enabled: boolean;
+  email_verification_required: boolean;
   maintenance_mode: boolean;
   support_email: string;
 };

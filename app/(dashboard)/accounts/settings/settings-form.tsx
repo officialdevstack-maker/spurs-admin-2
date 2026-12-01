@@ -84,7 +84,7 @@ export default function AccountSettingsForm() {
                 When disabled, new account registration requests are rejected.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <label className="flex items-center gap-3">
                 <input
                   type="checkbox"
@@ -97,6 +97,29 @@ export default function AccountSettingsForm() {
                 />
                 <span className="text-sm font-medium">Allow new registrations</span>
               </label>
+              <div className="space-y-2">
+                <label className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={settings.email_verification_required}
+                    disabled={saving}
+                    onChange={(event) =>
+                      setSettings({
+                        ...settings,
+                        email_verification_required: event.target.checked,
+                      })
+                    }
+                  />
+                  <span className="text-sm font-medium">
+                    Require email verification for new accounts
+                  </span>
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  When off, new accounts are marked verified without sending a code. Existing
+                  account statuses are unchanged.
+                </p>
+              </div>
             </CardContent>
           </Card>
 
