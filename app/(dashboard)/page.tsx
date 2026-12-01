@@ -1,11 +1,11 @@
 'use client'
-import DefaultStatsCard from "@/components/default-stats-card";
+import DefaultStatsCard, { type DefaultStatsCardProps } from "@/components/default-stats-card";
 import { listUsers } from "@/lib/accounts-api";
 import { listAccountsOidcClients, listAdmins } from "@/lib/admin-api";
 import { useEffect, useState } from "react";
 
 export default  function DashboardPage() {
-  const [data, setData] = useState<Record<string, number>>({ totalAdminUsers: 0, totalOidcUsers: 0, totalUsers: 0 })
+  const [data, setData] = useState<DefaultStatsCardProps>({ totalAdminUsers: 0, totalOidcUsers: 0, totalUsers: 0 })
 
   useEffect( () => {
     try {
@@ -43,7 +43,7 @@ export default  function DashboardPage() {
       </div>
 
       <div className="container">
-        <DefaultStatsCard {...data as any} />
+        <DefaultStatsCard {...data} />
       </div>
     </div>
   );
