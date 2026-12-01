@@ -35,7 +35,7 @@ export default  function DashboardPage() {
     return;
   }, [])
 
-  return (np
+  return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight">Dashboard</h2>
