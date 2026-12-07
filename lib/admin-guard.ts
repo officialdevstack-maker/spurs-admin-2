@@ -4,7 +4,7 @@ import { getAdmin, type SessionUser } from "@/lib/session";
 import { hasPermission, type PermissionName } from "@/lib/permissions";
 import { expectedOrigin } from "@/lib/origin";
 
-const STEP_UP_MAX_AGE_MS = 5 * 60 * 1000;
+const STEP_UP_MAX_AGE_MS = 15 * 60 * 1000;
 
 export function requireRecentAuth(admin: SessionUser, returnTo: string) {
   const age = Date.now() - admin.authTime.getTime();

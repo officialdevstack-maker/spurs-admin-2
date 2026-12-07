@@ -22,6 +22,8 @@ const msg = (error: unknown) =>
 const splitList = (value: string) =>
   value.split(",").map((item) => item.trim()).filter(Boolean);
 const listPath = "/accounts/oidc-clients";
+const authorizationScopes = ["profile", "email", "offline_access", "openid"] as const;
+const authorizationScopeSet: ReadonlySet<string> = new Set(authorizationScopes);
 
 export function OidcClientCreatePage() {
   const [name, setName] = React.useState("");
@@ -31,7 +33,10 @@ export function OidcClientCreatePage() {
   const [redirectUris, setRedirectUris] = React.useState("");
   const [postLogoutRedirectUris, setPostLogoutRedirectUris] = React.useState("");
   const [backchannelLogoutUri, setBackchannelLogoutUri] = React.useState("");
-  const [scopes, setScopes] = React.useState("");
+  const [selectedScopes, setSelectedScopes] = React.useState<string[]>([
+    ...authorizationScopes,
+  ]);
+  const [clientCredentialScopes, setClientCredentialScopes] = React.useState("");
   const [firstParty, setFirstParty] = React.useState(false);
   const [publicClient, setPublicClient] = React.useState(false);
   const [service, setService] = React.useState(false);
@@ -55,7 +60,9 @@ export function OidcClientCreatePage() {
         postLogoutRedirectUris: isClientCredentials ? [] : splitList(postLogoutRedirectUris),
         ...(!isClientCredentials &&
           backchannelLogoutUri.trim() && { backchannelLogoutUri: backchannelLogoutUri.trim() }),
-        ...(scopes.trim() && { scopes: splitList(scopes) }),
+        ...(isClientCredentials
+          ? clientCredentialScopes.trim() && { scopes: splitList(clientCredentialScopes) }
+          : { scopes: selectedScopes }),
         firstParty,
         public: !isClientCredentials && publicClient,
         clientCredentials: !service && grant === "client_credentials",
@@ -68,7 +75,8 @@ export function OidcClientCreatePage() {
       setRedirectUris("");
       setPostLogoutRedirectUris("");
       setBackchannelLogoutUri("");
-      setScopes("");
+      setSelectedScopes([...authorizationScopes]);
+      setClientCredentialScopes("");
       setFirstParty(false);
       setPublicClient(false);
       setService(false);
@@ -128,7 +136,6 @@ export function OidcClientCreatePage() {
                 setRedirectUris("");
                 setPostLogoutRedirectUris("");
                 setBackchannelLogoutUri("");
-                setScopes("");
               }
             }}
             className="mt-1"
@@ -190,8 +197,8 @@ export function OidcClientCreatePage() {
         {isClientCredentials ? (
           <Field
             label={`Scopes (comma-separated${service ? ", optional" : ""})`}
-            value={scopes}
-            onChange={setScopes}
+            value={clientCredentialScopes}
+            onChange={setClientCredentialScopes}
             placeholder={service ? "Uses configured service scopes" : "For example: reports:read"}
           />
         ) : (
@@ -215,18 +222,14 @@ export function OidcClientCreatePage() {
               onChange={setBackchannelLogoutUri}
               placeholder="https://app.example/logout/backchannel"
             />
-            <Field
-              label="Scopes (comma-separated)"
-              value={scopes}
-              onChange={setScopes}
-              placeholder="openid, profile, email"
-            />
+            <ScopeSelector scopes={selectedScopes} onChange={setSelectedScopes} />
           </>
         )}
 
         <p className="text-xs text-muted-foreground">
           Redirect and logout URIs must use HTTPS. HTTP is allowed only for localhost development.
-          Leave scopes blank to use the Accounts default for this client type.
+          Authorization-code clients use the selected standard scopes. Service and client-credentials
+          clients use their configured or entered scopes.
         </p>
         <Button type="submit" disabled={busy || !name.trim()}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
@@ -284,7 +287,9 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
   const [redirectUris, setRedirectUris] = React.useState("");
   const [postLogoutRedirectUris, setPostLogoutRedirectUris] = React.useState("");
   const [backchannelLogoutUri, setBackchannelLogoutUri] = React.useState("");
-  const [scopes, setScopes] = React.useState("");
+  const [selectedScopes, setSelectedScopes] = React.useState<string[]>([]);
+  const [preservedScopes, setPreservedScopes] = React.useState<string[]>([]);
+  const [clientCredentialScopes, setClientCredentialScopes] = React.useState("");
   const [firstParty, setFirstParty] = React.useState(false);
   const [active, setActive] = React.useState(true);
   const loaded = loadState?.clientId === clientId ? loadState : null;
@@ -301,7 +306,15 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
         setRedirectUris(loaded.redirectUris.join(", "));
         setPostLogoutRedirectUris(loaded.postLogoutRedirectUris.join(", "));
         setBackchannelLogoutUri(loaded.backchannelLogoutUri ?? "");
-        setScopes(loaded.allowedScopes.join(", "));
+        setSelectedScopes(
+          authorizationScopes.filter(
+            (scope) => scope === "openid" || loaded.allowedScopes.includes(scope),
+          ),
+        );
+        setPreservedScopes(
+          loaded.allowedScopes.filter((scope) => !authorizationScopeSet.has(scope)),
+        );
+        setClientCredentialScopes(loaded.allowedScopes.join(", "));
         setFirstParty(loaded.type === "first_party");
         setActive(loaded.isActive);
       })
@@ -326,7 +339,9 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
         redirectUris: client.clientCredentialsEnabled ? [] : splitList(redirectUris),
         postLogoutRedirectUris: client.clientCredentialsEnabled ? [] : splitList(postLogoutRedirectUris),
         backchannelLogoutUri: backchannelLogoutUri.trim() || null,
-        scopes: splitList(scopes),
+        scopes: client.clientCredentialsEnabled
+          ? splitList(clientCredentialScopes)
+          : [...selectedScopes, ...preservedScopes],
         firstParty,
         isActive: active,
         reason,
@@ -382,7 +397,22 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
             value={backchannelLogoutUri}
             onChange={setBackchannelLogoutUri}
           />
-          <Field label="Scopes (comma-separated)" value={scopes} onChange={setScopes} />
+          {client.clientCredentialsEnabled ? (
+            <Field
+              label="Scopes (comma-separated)"
+              value={clientCredentialScopes}
+              onChange={setClientCredentialScopes}
+            />
+          ) : (
+            <>
+              <ScopeSelector scopes={selectedScopes} onChange={setSelectedScopes} />
+              {preservedScopes.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Other existing scopes are retained: {preservedScopes.join(", ")}.
+                </p>
+              )}
+            </>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -416,6 +446,49 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
         </form>
       )}
     </div>
+  );
+}
+
+function ScopeSelector({
+  scopes,
+  onChange,
+}: {
+  scopes: readonly string[];
+  onChange: (scopes: string[]) => void;
+}) {
+  const id = React.useId();
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Scopes</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {authorizationScopes.map((scope) => (
+          <label key={scope} htmlFor={`${id}-${scope}`} className="flex items-start gap-2 text-sm">
+            <input
+              id={`${id}-${scope}`}
+              type="checkbox"
+              className="mt-0.5"
+              checked={scopes.includes(scope)}
+              disabled={scope === "openid"}
+              onChange={() => {
+                if (scope === "openid") return;
+                onChange(
+                  scopes.includes(scope)
+                    ? scopes.filter((selected) => selected !== scope)
+                    : [...scopes, scope],
+                );
+              }}
+            />
+            <span>
+              {scope}
+              {scope === "openid" && (
+                <span className="text-muted-foreground"> (required)</span>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
