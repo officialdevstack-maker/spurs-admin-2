@@ -113,8 +113,8 @@ export const DASHBOARDS: Dashboard[] = [
   },
   {
     slug: "pay",
-    name: "Spurs Pay",
-    description: "Spurs Pay admin dashboard",
+    name: "Pay",
+    description: "Pay admin dashboard",
     basePath: "/pay",
     nav: [
       {
