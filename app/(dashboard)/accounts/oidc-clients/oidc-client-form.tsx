@@ -24,7 +24,8 @@ const splitList = (value: string) =>
 const listPath = "/accounts/oidc-clients";
 // Keep in sync with backend oidc.serviceScopes; selections are intentionally empty by default.
 const serviceScopes = ["users:read", "users:introspect", "pay:checkout"] as const;
-const authorizationScopes = ["profile", "email", "offline_access", "openid"] as const;
+const serviceScopeSet: ReadonlySet<string> = new Set(serviceScopes);
+const authorizationScopes = ["openid", "profile", "email", "offline_access", "phone"] as const;
 const authorizationScopeSet: ReadonlySet<string> = new Set(authorizationScopes);
 
 export function OidcClientCreatePage() {
@@ -301,10 +302,11 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
   } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [name, setName] = React.useState("");
-  const [redirectUris, setRedirectUris] = React.useState("");
-  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = React.useState("");
+  const [redirectUris, setRedirectUris] = React.useState<string[]>([]);
+  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = React.useState<string[]>([]);
   const [backchannelLogoutUri, setBackchannelLogoutUri] = React.useState("");
   const [selectedScopes, setSelectedScopes] = React.useState<string[]>([]);
+  const [selectedServiceScopes, setSelectedServiceScopes] = React.useState<string[]>([]);
   const [preservedScopes, setPreservedScopes] = React.useState<string[]>([]);
   const [clientCredentialScopes, setClientCredentialScopes] = React.useState("");
   const [firstParty, setFirstParty] = React.useState(false);
@@ -312,6 +314,9 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
   const loaded = loadState?.clientId === clientId ? loadState : null;
   const client = loaded?.client ?? null;
   const loadError = loaded?.error ?? "";
+  const isServiceClient =
+    client?.clientCredentialsEnabled === true &&
+    client.allowedScopes.every((scope) => serviceScopeSet.has(scope));
 
   React.useEffect(() => {
     let current = true;
@@ -320,9 +325,12 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
         if (!current) return;
         setLoadState({ clientId, client: loaded });
         setName(loaded.name);
-        setRedirectUris(loaded.redirectUris.join(", "));
-        setPostLogoutRedirectUris(loaded.postLogoutRedirectUris.join(", "));
+        setRedirectUris(loaded.redirectUris);
+        setPostLogoutRedirectUris(loaded.postLogoutRedirectUris);
         setBackchannelLogoutUri(loaded.backchannelLogoutUri ?? "");
+        setSelectedServiceScopes(
+          loaded.allowedScopes.filter((scope) => serviceScopeSet.has(scope)),
+        );
         setSelectedScopes(
           authorizationScopes.filter(
             (scope) => scope === "openid" || loaded.allowedScopes.includes(scope),
@@ -353,10 +361,14 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
     try {
       await updateAccountsOidcClient(client.clientId, {
         name: name.trim(),
-        redirectUris: client.clientCredentialsEnabled ? [] : splitList(redirectUris),
-        postLogoutRedirectUris: client.clientCredentialsEnabled ? [] : splitList(postLogoutRedirectUris),
+        redirectUris: client.clientCredentialsEnabled ? [] : redirectUris.map((uri) => uri.trim()).filter(Boolean),
+        postLogoutRedirectUris: client.clientCredentialsEnabled
+          ? []
+          : postLogoutRedirectUris.map((uri) => uri.trim()).filter(Boolean),
         backchannelLogoutUri: backchannelLogoutUri.trim() || null,
-        scopes: client.clientCredentialsEnabled
+        scopes: isServiceClient
+          ? selectedServiceScopes
+          : client.clientCredentialsEnabled
           ? splitList(clientCredentialScopes)
           : [...selectedScopes, ...preservedScopes],
         firstParty,
@@ -396,16 +408,18 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
           <Field label="App name" value={name} onChange={setName} required />
           {!client.clientCredentialsEnabled && (
             <>
-              <Field
-                label="Redirect URIs (comma-separated)"
+              <UriListField
+                label="Redirect URIs"
                 value={redirectUris}
                 onChange={setRedirectUris}
+                placeholder="https://app.example/callback"
                 required
               />
-              <Field
-                label="Post-logout redirect URIs (comma-separated)"
+              <UriListField
+                label="Post-logout redirect URIs"
                 value={postLogoutRedirectUris}
                 onChange={setPostLogoutRedirectUris}
+                placeholder="https://app.example/signed-out"
                 required
               />
             </>
@@ -415,7 +429,12 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
             value={backchannelLogoutUri}
             onChange={setBackchannelLogoutUri}
           />
-          {client.clientCredentialsEnabled ? (
+          {isServiceClient ? (
+            <ServiceScopeSelector
+              scopes={selectedServiceScopes}
+              onChange={setSelectedServiceScopes}
+            />
+          ) : client.clientCredentialsEnabled ? (
             <Field
               label="Scopes (comma-separated)"
               value={clientCredentialScopes}
@@ -545,6 +564,66 @@ function ServiceScopeSelector({
       <p className="text-xs text-muted-foreground">
         No permissions are selected by default. Only the selected scopes are granted.
       </p>
+    </fieldset>
+  );
+}
+
+function UriListField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  required = false,
+}: {
+  label: string;
+  value: string[];
+  onChange: (value: string[]) => void;
+  placeholder: string;
+  required?: boolean;
+}) {
+  const id = React.useId();
+  const uris = value.length ? value : [""];
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">
+        {label}
+        {required && <span className="text-muted-foreground"> (required)</span>}
+      </legend>
+      {uris.map((uri, index) => (
+        <div key={`${id}-${index}`} className="flex items-center gap-2">
+          <Input
+            id={`${id}-${index}`}
+            value={uri}
+            onChange={(event) => {
+              const next = [...value];
+              next[index] = event.target.value;
+              onChange(next);
+            }}
+            placeholder={placeholder}
+            required={required && index === 0}
+          />
+          {uris.length > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={`Remove ${label} ${index + 1}`}
+              onClick={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
+            >
+              ×
+            </Button>
+          )}
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onChange([...value, ""])}
+      >
+        Add URI
+      </Button>
     </fieldset>
   );
 }
