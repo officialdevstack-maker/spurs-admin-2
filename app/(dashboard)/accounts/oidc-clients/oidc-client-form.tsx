@@ -152,9 +152,11 @@ export function OidcClientCreatePage() {
             className="mt-1"
           />
           <span>
-            <span className="font-medium">Internal service client</span>
+            <span className="font-medium">Backend-to-backend service (no user sign-in)</span>
             <span className="block text-muted-foreground">
-              Confidential client-credentials access. Choose only the service scopes it needs.
+              Uses the client-credentials grant for one server to call another. Requires a confidential
+              client secret; do not use for browser or mobile apps. Select only the service permissions
+              this server needs.
             </span>
           </span>
         </label>

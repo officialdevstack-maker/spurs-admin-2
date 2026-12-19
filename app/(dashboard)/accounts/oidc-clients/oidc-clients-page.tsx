@@ -9,7 +9,6 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import {
   deactivateAccountsOidcClient,
-  getAccountsOidcClient,
   listAccountsOidcClients,
   type AccountsOidcClient,
 } from "@/lib/admin-api";
@@ -25,7 +24,6 @@ export default function OidcClientsPage() {
   const [loadError, setLoadError] = React.useState("");
   const [refresh, setRefresh] = React.useState(0);
   const [busyClientId, setBusyClientId] = React.useState<string | null>(null);
-  const [viewing, setViewing] = React.useState<AccountsOidcClient | null>(null);
 
   React.useEffect(() => {
     let active = true;
@@ -44,17 +42,6 @@ export default function OidcClientsPage() {
     };
   }, [refresh]);
 
-  async function viewClient(clientId: string) {
-    setBusyClientId(clientId);
-    try {
-      setViewing(await getAccountsOidcClient(clientId));
-    } catch (error) {
-      toast.error(msg(error));
-    } finally {
-      setBusyClientId(null);
-    }
-  }
-
   async function deactivate(client: AccountsOidcClient) {
     if (
       !window.confirm(
@@ -68,8 +55,7 @@ export default function OidcClientsPage() {
 
     setBusyClientId(client.clientId);
     try {
-      const updated = await deactivateAccountsOidcClient(client.clientId, reason);
-      setViewing(updated);
+      await deactivateAccountsOidcClient(client.clientId, reason);
       setRefresh((value) => value + 1);
       toast.success("OIDC client deactivated.");
     } catch (error) {
@@ -134,12 +120,9 @@ export default function OidcClientsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyClientId !== null}
-                          onClick={() => void viewClient(client.clientId)}
-                        >
+                        <Button size="sm" variant="outline" nativeButton={false} render={
+                          <Link href={`/accounts/oidc-clients/${encodeURIComponent(client.clientId)}`} />
+                        }>
                           View
                         </Button>
                         {canWrite && (
@@ -182,38 +165,6 @@ export default function OidcClientsPage() {
         )}
       </section>
 
-      {viewing && (
-        <section className="space-y-3 rounded-xl border p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">{viewing.name}</h3>
-              <p className="text-xs text-muted-foreground">{viewing.clientId}</p>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => setViewing(null)}>Close</Button>
-          </div>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <Detail label="Status" value={viewing.isActive ? "Active" : "Deactivated"} />
-            <Detail label="Client type" value={viewing.type} />
-            <Detail label="Grant" value={viewing.clientCredentialsEnabled ? "Client credentials" : "Authorization code"} />
-            <Detail label="Confidential" value={viewing.isConfidential ? "Yes" : "No"} />
-            <Detail label="Scopes" value={viewing.allowedScopes.join(", ")} />
-            <Detail label="Created" value={new Date(viewing.createdAt).toLocaleString()} />
-            <Detail label="Redirect URIs" value={viewing.redirectUris.join(", ") || "None"} />
-            <Detail label="Post-logout URIs" value={viewing.postLogoutRedirectUris.join(", ") || "None"} />
-            <Detail label="Back-channel logout" value={viewing.backchannelLogoutUri ?? "None"} />
-            <Detail label="Last used" value={viewing.lastUsedAt ? new Date(viewing.lastUsedAt).toLocaleString() : "Never"} />
-          </dl>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="break-all font-medium">{value}</dd>
     </div>
   );
 }
