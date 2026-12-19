@@ -22,6 +22,8 @@ const msg = (error: unknown) =>
 const splitList = (value: string) =>
   value.split(",").map((item) => item.trim()).filter(Boolean);
 const listPath = "/accounts/oidc-clients";
+// Keep in sync with backend oidc.serviceScopes; selections are intentionally empty by default.
+const serviceScopes = ["users:read", "users:introspect", "pay:checkout"] as const;
 const authorizationScopes = ["profile", "email", "offline_access", "openid"] as const;
 const authorizationScopeSet: ReadonlySet<string> = new Set(authorizationScopes);
 
@@ -33,6 +35,7 @@ export function OidcClientCreatePage() {
   const [redirectUris, setRedirectUris] = React.useState("");
   const [postLogoutRedirectUris, setPostLogoutRedirectUris] = React.useState("");
   const [backchannelLogoutUri, setBackchannelLogoutUri] = React.useState("");
+  const [selectedServiceScopes, setSelectedServiceScopes] = React.useState<string[]>([]);
   const [selectedScopes, setSelectedScopes] = React.useState<string[]>([
     ...authorizationScopes,
   ]);
@@ -48,6 +51,10 @@ export function OidcClientCreatePage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (service && !selectedServiceScopes.length) {
+      toast.error("Select at least one service scope.");
+      return;
+    }
     const reason = window.prompt("Reason for registering this OIDC client:")?.trim();
     if (!reason) return;
 
@@ -60,9 +67,11 @@ export function OidcClientCreatePage() {
         postLogoutRedirectUris: isClientCredentials ? [] : splitList(postLogoutRedirectUris),
         ...(!isClientCredentials &&
           backchannelLogoutUri.trim() && { backchannelLogoutUri: backchannelLogoutUri.trim() }),
-        ...(isClientCredentials
-          ? clientCredentialScopes.trim() && { scopes: splitList(clientCredentialScopes) }
-          : { scopes: selectedScopes }),
+        scopes: service
+          ? selectedServiceScopes
+          : isClientCredentials
+            ? splitList(clientCredentialScopes)
+            : selectedScopes,
         firstParty,
         public: !isClientCredentials && publicClient,
         clientCredentials: !service && grant === "client_credentials",
@@ -75,6 +84,7 @@ export function OidcClientCreatePage() {
       setRedirectUris("");
       setPostLogoutRedirectUris("");
       setBackchannelLogoutUri("");
+      setSelectedServiceScopes([]);
       setSelectedScopes([...authorizationScopes]);
       setClientCredentialScopes("");
       setFirstParty(false);
@@ -143,7 +153,7 @@ export function OidcClientCreatePage() {
           <span>
             <span className="font-medium">Internal service client</span>
             <span className="block text-muted-foreground">
-              Confidential client-credentials access with service scopes.
+              Confidential client-credentials access. Choose only the service scopes it needs.
             </span>
           </span>
         </label>
@@ -194,12 +204,18 @@ export function OidcClientCreatePage() {
           </div>
         )}
 
-        {isClientCredentials ? (
+        {service ? (
+          <ServiceScopeSelector
+            scopes={selectedServiceScopes}
+            onChange={setSelectedServiceScopes}
+          />
+        ) : isClientCredentials ? (
           <Field
-            label={`Scopes (comma-separated${service ? ", optional" : ""})`}
+            label="Scopes (comma-separated)"
             value={clientCredentialScopes}
             onChange={setClientCredentialScopes}
-            placeholder={service ? "Uses configured service scopes" : "For example: reports:read"}
+            placeholder="For example: reports:read"
+            required
           />
         ) : (
           <>
@@ -211,10 +227,11 @@ export function OidcClientCreatePage() {
               required
             />
             <Field
-              label="Post-logout redirect URIs"
+              label="Post-logout redirect URIs (comma-separated)"
               value={postLogoutRedirectUris}
               onChange={setPostLogoutRedirectUris}
-              placeholder="https://app.example/logout"
+              placeholder="https://app.example/signed-out"
+              required
             />
             <Field
               label="Back-channel logout URI"
@@ -229,7 +246,7 @@ export function OidcClientCreatePage() {
         <p className="text-xs text-muted-foreground">
           Redirect and logout URIs must use HTTPS. HTTP is allowed only for localhost development.
           Authorization-code clients use the selected standard scopes. Service and client-credentials
-          clients use their configured or entered scopes.
+          clients must specify their scopes explicitly.
         </p>
         <Button type="submit" disabled={busy || !name.trim()}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
@@ -386,9 +403,10 @@ export function OidcClientEditPage({ clientId }: { clientId: string }) {
                 required
               />
               <Field
-                label="Post-logout redirect URIs"
+                label="Post-logout redirect URIs (comma-separated)"
                 value={postLogoutRedirectUris}
                 onChange={setPostLogoutRedirectUris}
+                required
               />
             </>
           )}
@@ -492,6 +510,45 @@ function ScopeSelector({
   );
 }
 
+function ServiceScopeSelector({
+  scopes,
+  onChange,
+}: {
+  scopes: readonly string[];
+  onChange: (scopes: string[]) => void;
+}) {
+  const id = React.useId();
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Service scopes (select at least one)</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {serviceScopes.map((scope) => (
+          <label key={scope} htmlFor={`${id}-${scope}`} className="flex items-start gap-2 text-sm">
+            <input
+              id={`${id}-${scope}`}
+              type="checkbox"
+              className="mt-0.5"
+              checked={scopes.includes(scope)}
+              onChange={() => {
+                onChange(
+                  scopes.includes(scope)
+                    ? scopes.filter((selected) => selected !== scope)
+                    : [...scopes, scope],
+                );
+              }}
+            />
+            <span>{scope}</span>
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        No permissions are selected by default. Only the selected scopes are granted.
+      </p>
+    </fieldset>
+  );
+}
+
 function Field({
   label,
   value,
@@ -508,7 +565,10 @@ function Field({
   const id = React.useId();
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>
+        {label}
+        {required && <span className="text-muted-foreground"> (required)</span>}
+      </Label>
       <Input
         id={id}
         value={value}
