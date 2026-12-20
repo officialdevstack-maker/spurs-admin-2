@@ -295,6 +295,18 @@ export async function PUT(request: Request) {
     return NextResponse.json({ data: await getPayProviderSettings() });
   } catch (error) {
     console.error("Could not save Pay provider settings:", error);
+    if (
+      error instanceof Error &&
+      error.message === "SETTINGS_ENCRYPTION_KEY must be 32 bytes, base64-encoded"
+    ) {
+      return NextResponse.json(
+        {
+          message:
+            "Admin 2's SETTINGS_ENCRYPTION_KEY is missing or invalid. Configure a stable 32-byte base64 key in the server environment and redeploy.",
+        },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
       { message: "Could not save provider settings." },
       { status: 503 },

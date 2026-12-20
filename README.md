@@ -29,7 +29,8 @@ Never enable this setting in production behind HTTPS.
 used to validate state-changing request origins; configure it when the app is behind a reverse
 proxy.
 
-`SETTINGS_ENCRYPTION_KEY` encrypts saved SMTP passwords. Generate a key with
+`SETTINGS_ENCRYPTION_KEY` encrypts saved SMTP passwords and Pay provider credentials. Generate
+a stable key from 32 random bytes with
 `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` and keep it
 private and backed up; saved passwords cannot be decrypted without the same key.
 
