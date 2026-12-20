@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Mail, SlidersHorizontal } from "lucide-react";
+import { CreditCard, Mail, SlidersHorizontal } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import EmailSettingsForm from "./email-settings-form";
+import PaymentMethodsSettings from "./payment-methods-settings";
 
 function GeneralPlaceholder() {
   return (
@@ -24,6 +25,7 @@ function GeneralPlaceholder() {
 
 const TABS = [
   { value: "email", label: "Email", icon: Mail },
+  { value: "payment-methods", label: "Payment methods", icon: CreditCard },
   { value: "general", label: "General", icon: SlidersHorizontal },
 ] as const;
 
@@ -61,6 +63,9 @@ export default function SettingsTabs({ initialTab }: { initialTab: string }) {
 
       <TabsContent value="email">
         <EmailSettingsForm />
+      </TabsContent>
+      <TabsContent value="payment-methods">
+        <PaymentMethodsSettings />
       </TabsContent>
       <TabsContent value="general">
         <GeneralPlaceholder />

@@ -58,7 +58,7 @@ function storedCredential(value: unknown): string | undefined {
 
 type StoredPayProviderSettings = {
   provider?: PayProvider;
-  providers?: Partial<Record<"flutterwave" | "paymentpoint", { enabled?: boolean; methods?: unknown }>>;
+  providers?: Partial<Record<"flutterwave" | "paymentpoint", { enabled?: boolean; methods?: PayMethod[] }>>;
   flutterwaveSecretKeyEnc?: string;
   flutterwaveWebhookSecretEnc?: string;
   paymentpointApiKeyEnc?: string;
@@ -81,6 +81,41 @@ export type PayProviderSettings = {
   paymentpointWebhookUrl: string;
   serviceClients: string;
 };
+
+function storedProviders(value: unknown): StoredPayProviderSettings["providers"] {
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error("Stored Pay provider assignments have an invalid format");
+  }
+  const record = value as Record<string, unknown>;
+  const result: NonNullable<StoredPayProviderSettings["providers"]> = {};
+  for (const id of ["flutterwave", "paymentpoint"] as const) {
+    const raw = record[id];
+    if (raw === undefined) continue;
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      throw new Error("Stored Pay provider assignments have an invalid format");
+    }
+    const assignment = raw as Record<string, unknown>;
+    const supported: PayMethod[] = id === "flutterwave"
+      ? ["bank_transfer", "card", "ussd"]
+      : ["bank_transfer"];
+    if (
+      (assignment.enabled !== undefined && typeof assignment.enabled !== "boolean") ||
+      (assignment.methods !== undefined &&
+        (!Array.isArray(assignment.methods) ||
+          !assignment.methods.every(
+            (method): method is PayMethod => typeof method === "string" && supported.includes(method as PayMethod),
+          )))
+    ) {
+      throw new Error("Stored Pay provider assignments have an invalid format");
+    }
+    result[id] = {
+      ...(typeof assignment.enabled === "boolean" ? { enabled: assignment.enabled } : {}),
+      ...(Array.isArray(assignment.methods) ? { methods: assignment.methods as PayMethod[] } : {}),
+    };
+  }
+  return result;
+}
 
 async function readStored(client?: PoolClient): Promise<StoredPayProviderSettings> {
   const result = client
@@ -112,11 +147,7 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
   const paymentpointWebhookSecretEnc = storedCredential(stored.paymentpointWebhookSecretEnc);
 
   const serviceClients = normaliseServiceClients(stored.serviceClients);
-  const providersRaw = stored.providers;
-  const providers: StoredPayProviderSettings["providers"] =
-    providersRaw && typeof providersRaw === "object" && !Array.isArray(providersRaw)
-      ? providersRaw as StoredPayProviderSettings["providers"]
-      : undefined;
+  const providers = storedProviders(stored.providers);
 
   return {
     provider,
