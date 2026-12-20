@@ -23,7 +23,7 @@ const splitList = (value: string) =>
   value.split(",").map((item) => item.trim()).filter(Boolean);
 const listPath = "/accounts/oidc-clients";
 // Keep in sync with backend oidc.serviceScopes; selections are intentionally empty by default.
-const serviceScopes = ["users:read", "users:introspect", "pay:checkout"] as const;
+const serviceScopes = ["users:read", "users:introspect", "pay:checkout", "pay:service"] as const;
 const serviceScopeSet: ReadonlySet<string> = new Set(serviceScopes);
 const authorizationScopes = ["openid", "profile", "email", "offline_access", "phone"] as const;
 const authorizationScopeSet: ReadonlySet<string> = new Set(authorizationScopes);
