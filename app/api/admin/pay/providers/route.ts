@@ -77,12 +77,12 @@ export async function PUT(request: Request) {
     }
     const flutterwaveAssignment = assignments.flutterwave as { enabled: boolean; methods: string[] };
     const paymentpointAssignment = assignments.paymentpoint as { enabled: boolean; methods: string[] };
-    if (
-      (flutterwaveAssignment.enabled && flutterwaveAssignment.methods.length === 0) ||
-      (paymentpointAssignment.enabled && paymentpointAssignment.methods.length === 0)
-    ) {
+    if (paymentpointAssignment.enabled && paymentpointAssignment.methods.length === 0) {
+      paymentpointAssignment.methods = ["bank_transfer"];
+    }
+    if (flutterwaveAssignment.enabled && flutterwaveAssignment.methods.length === 0) {
       return NextResponse.json(
-        { message: "Each enabled provider must have at least one payment method." },
+        { message: "Choose at least one Flutterwave payment method in Settings before enabling it." },
         { status: 422 },
       );
     }
