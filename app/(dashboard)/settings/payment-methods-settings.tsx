@@ -74,16 +74,19 @@ export default function PaymentMethodsSettings() {
   }
 
   function toggleMethod(provider: ProviderId, method: Method, checked: boolean) {
-    const config = settings.providers[provider];
-    const methods = checked
-      ? [...config.methods, method]
-      : config.methods.filter((item) => item !== method);
-    setSettings({
-      ...settings,
-      providers: {
-        ...settings.providers,
-        [provider]: { ...config, methods },
-      },
+    setSettings((current) => {
+      if (!current) return current;
+      const config = current.providers[provider];
+      const methods = checked
+        ? [...config.methods, method]
+        : config.methods.filter((item) => item !== method);
+      return {
+        ...current,
+        providers: {
+          ...current.providers,
+          [provider]: { ...config, methods },
+        },
+      };
     });
   }
 

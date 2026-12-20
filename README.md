@@ -63,8 +63,9 @@ them. Admin 2 continues to use its normal per-admin email/password sign-in. Pay 
 changes require a password re-check if the last sign-in was more than five minutes ago,
 and record a reason plus redacted before/after values in the audit log.
 
-The Pay providers page configures Flutterwave and PaymentPoint independently and lets
-admins assign supported payment methods. Flutterwave supports bank transfer, hosted
+The Pay providers page configures Flutterwave and PaymentPoint independently.
+Supported method assignments are managed separately under **Settings → Payment methods**.
+Flutterwave supports bank transfer, hosted
 card checkout, and hosted USSD checkout. PaymentPoint currently supports bank transfer
 only; the UI does not offer unverified PaymentPoint card or USSD integrations.
 Credentials are encrypted in Admin 2's settings store and delivered only to Pay's
