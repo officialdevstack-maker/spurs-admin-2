@@ -95,12 +95,15 @@ export async function PUT(request: Request) {
         { status: 422 },
       );
     }
-    if (
-      (flutterwaveAssignment.enabled || paymentpointAssignment.enabled) &&
-      (!process.env.WALLET_API_URL?.trim() || !process.env.WALLET_INTERNAL_SECRET?.trim())
-    ) {
+    const missingWalletConfig = [
+      !process.env.WALLET_API_URL?.trim() && "WALLET_API_URL",
+      !process.env.WALLET_INTERNAL_SECRET?.trim() && "WALLET_INTERNAL_SECRET",
+    ].filter((key): key is string => Boolean(key));
+    if ((flutterwaveAssignment.enabled || paymentpointAssignment.enabled) && missingWalletConfig.length) {
       return NextResponse.json(
-        { message: "Configure WALLET_API_URL and WALLET_INTERNAL_SECRET before enabling bank-transfer funding." },
+        {
+          message: `Set ${missingWalletConfig.join(" and ")} in the Admin 2 deployment environment and redeploy before enabling bank-transfer funding. In Vercel, check the Admin 2 project and the environment used by this deployment.`,
+        },
         { status: 422 },
       );
     }
