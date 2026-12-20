@@ -564,7 +564,10 @@ function ServiceScopeSelector({
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        No permissions are selected by default. Only the selected scopes are granted.
+        No permissions are selected by default. Select only what this service needs.
+        Use users:read for Pay-2 account-status checks and pay:service for Wallet-to-Pay-2
+        API calls. Keep these as separate service clients; do not add service scopes to a
+        user sign-in client.
       </p>
     </fieldset>
   );
