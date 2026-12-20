@@ -71,7 +71,12 @@ export default function PayProviderSettingsForm() {
     setError(null);
     try {
       const saved = await updatePayProviderSettings({
-        provider: settings.provider,
+        provider: settings.providers.flutterwave.enabled
+          ? "flutterwave"
+          : settings.providers.paymentpoint.enabled
+            ? "paymentpoint"
+            : "sandbox",
+        providers: settings.providers,
         reason,
         secretKey: secretKey || undefined,
         webhookSecret: webhookSecret || undefined,
@@ -114,32 +119,106 @@ export default function PayProviderSettingsForm() {
     <form onSubmit={save} className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Active provider</CardTitle>
+          <CardTitle>Providers and payment methods</CardTitle>
           <CardDescription>
-            Flutterwave credentials are encrypted in the Admin database and delivered only to the
-            Pay server. Sandbox mode is intended for local development.
+            Enable providers independently and choose which payment methods each one handles.
+            Credentials are encrypted in Admin and delivered only to the Pay server.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="pay-provider">Provider</Label>
-            <select
-              id="pay-provider"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm"
-              value={settings.provider}
-              disabled={saving}
-              onChange={(event) => {
-                const provider = event.target.value === "flutterwave" || event.target.value === "paymentpoint"
-                  ? event.target.value
-                  : "sandbox";
-                setSettings({ ...settings, provider });
-              }}
-            >
-              <option value="sandbox">Sandbox</option>
-              <option value="flutterwave">Flutterwave</option>
-              <option value="paymentpoint">PaymentPoint</option>
-            </select>
-          </div>
+          <fieldset className="space-y-4">
+            <legend className="text-sm font-medium">Flutterwave</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={settings.providers.flutterwave.enabled}
+                disabled={saving}
+                onChange={(event) => setSettings({
+                  ...settings,
+                  providers: {
+                    ...settings.providers,
+                    flutterwave: { ...settings.providers.flutterwave, enabled: event.target.checked },
+                  },
+                })}
+              />
+              Enable Flutterwave
+            </label>
+            <div className="flex flex-wrap gap-4 pl-6">
+              {(["bank_transfer", "card", "ussd"] as const).map((method) => (
+                <label key={method} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={settings.providers.flutterwave.methods.includes(method)}
+                    disabled={saving || !settings.providers.flutterwave.enabled}
+                    onChange={(event) => {
+                      const methods = settings.providers.flutterwave.methods;
+                      setSettings({
+                        ...settings,
+                        providers: {
+                          ...settings.providers,
+                          flutterwave: {
+                            ...settings.providers.flutterwave,
+                            methods: event.target.checked
+                              ? [...methods, method]
+                              : methods.filter((value) => value !== method),
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  {method === "bank_transfer" ? "Bank transfer" : method.toUpperCase()}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4 border-t pt-5">
+            <legend className="text-sm font-medium">PaymentPoint</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={settings.providers.paymentpoint.enabled}
+                disabled={saving}
+                onChange={(event) => setSettings({
+                  ...settings,
+                  providers: {
+                    ...settings.providers,
+                    paymentpoint: {
+                      ...settings.providers.paymentpoint,
+                      enabled: event.target.checked,
+                      methods: event.target.checked
+                        ? ["bank_transfer"]
+                        : settings.providers.paymentpoint.methods,
+                    },
+                  },
+                })}
+              />
+              Enable PaymentPoint
+            </label>
+            <div className="flex flex-wrap gap-4 pl-6">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={settings.providers.paymentpoint.methods.includes("bank_transfer")}
+                  disabled={saving || !settings.providers.paymentpoint.enabled}
+                  onChange={(event) => setSettings({
+                    ...settings,
+                    providers: {
+                      ...settings.providers,
+                      paymentpoint: {
+                        ...settings.providers.paymentpoint,
+                        methods: event.target.checked ? ["bank_transfer"] : [],
+                      },
+                    },
+                  })}
+                />
+                Bank transfer
+              </label>
+              <span className="text-sm text-muted-foreground">
+                Card and USSD are unavailable until PaymentPoint’s API contract is verified.
+              </span>
+            </div>
+          </fieldset>
 
           <div className="space-y-5 border-t pt-5">
             <h3 className="text-sm font-medium">Flutterwave credentials</h3>
@@ -147,6 +226,17 @@ export default function PayProviderSettingsForm() {
               Both credentials are required before Flutterwave can be activated. Leave a field
               blank to keep its saved value.
             </p>
+            <div className="space-y-2">
+              <Label htmlFor="flutterwave-webhook-url">Flutterwave webhook URL</Label>
+              <Input
+                id="flutterwave-webhook-url"
+                readOnly
+                value={settings.flutterwaveWebhookUrl || "Save Flutterwave credentials to generate the URL"}
+              />
+              <p className="text-xs text-muted-foreground">
+                Configure this URL in Flutterwave. Treat its token as a secret.
+              </p>
+            </div>
               <div className="space-y-2">
                 <Label htmlFor="flutterwave-secret-key">Flutterwave secret key</Label>
                 <Input

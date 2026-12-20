@@ -47,8 +47,47 @@ export async function PUT(request: Request) {
     ) {
       return NextResponse.json({ message: "Unsupported provider." }, { status: 422 });
     }
+    const providers = values.providers;
     if (
-      values.provider !== "sandbox" &&
+      !providers ||
+      typeof providers !== "object" ||
+      Array.isArray(providers) ||
+      !("flutterwave" in providers) ||
+      !("paymentpoint" in providers)
+    ) {
+      return NextResponse.json({ message: "Provider assignments are required." }, { status: 422 });
+    }
+    const assignments = providers as Record<string, unknown>;
+    const validAssignment = (value: unknown, supported: string[]) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const item = value as Record<string, unknown>;
+      return typeof item.enabled === "boolean" &&
+        Array.isArray(item.methods) &&
+        item.methods.every((method) => typeof method === "string" && supported.includes(method)) &&
+        new Set(item.methods).size === item.methods.length;
+    };
+    if (
+      !validAssignment(assignments.flutterwave, ["bank_transfer", "card", "ussd"]) ||
+      !validAssignment(assignments.paymentpoint, ["bank_transfer"])
+    ) {
+      return NextResponse.json(
+        { message: "Choose only payment methods supported by each provider." },
+        { status: 422 },
+      );
+    }
+    const flutterwaveAssignment = assignments.flutterwave as { enabled: boolean; methods: string[] };
+    const paymentpointAssignment = assignments.paymentpoint as { enabled: boolean; methods: string[] };
+    if (
+      (flutterwaveAssignment.enabled && flutterwaveAssignment.methods.length === 0) ||
+      (paymentpointAssignment.enabled && paymentpointAssignment.methods.length === 0)
+    ) {
+      return NextResponse.json(
+        { message: "Each enabled provider must have at least one payment method." },
+        { status: 422 },
+      );
+    }
+    if (
+      (flutterwaveAssignment.enabled || paymentpointAssignment.enabled) &&
       !process.env.ACCOUNTS_INTERNAL_SECRET?.trim()
     ) {
       return NextResponse.json(
@@ -56,7 +95,34 @@ export async function PUT(request: Request) {
         { status: 422 },
       );
     }
-    if (values.provider === "paymentpoint" && !process.env.PAY_API_URL?.trim()) {
+    if (
+      (flutterwaveAssignment.enabled || paymentpointAssignment.enabled) &&
+      (!process.env.WALLET_API_URL?.trim() || !process.env.WALLET_INTERNAL_SECRET?.trim())
+    ) {
+      return NextResponse.json(
+        { message: "Configure WALLET_API_URL and WALLET_INTERNAL_SECRET before enabling bank-transfer funding." },
+        { status: 422 },
+      );
+    }
+    if (
+      (flutterwaveAssignment.enabled || paymentpointAssignment.enabled) &&
+      !process.env.PAY_API_URL?.trim()
+    ) {
+      return NextResponse.json(
+        { message: "Configure PAY_API_URL before enabling provider webhooks." },
+        { status: 422 },
+      );
+    }
+    if (
+      flutterwaveAssignment.methods.some((method) => method === "card" || method === "ussd") &&
+      !process.env.WALLET_APP_URL?.trim()
+    ) {
+      return NextResponse.json(
+        { message: "Configure WALLET_APP_URL before enabling Flutterwave card or USSD checkout." },
+        { status: 422 },
+      );
+    }
+    if (paymentpointAssignment.enabled && !process.env.PAY_API_URL?.trim()) {
       return NextResponse.json(
         { message: "Configure PAY_API_URL in Admin 2 before enabling PaymentPoint webhooks." },
         { status: 422 },
@@ -158,7 +224,7 @@ export async function PUT(request: Request) {
       }
     }
 
-    if (values.provider === "flutterwave") {
+    if (flutterwaveAssignment.enabled) {
       const current = await getPayProviderSettings();
       const hasSecretKey = secretKey.length > 0 || (current.flutterwaveSecretKeySet && !clearSecretKey);
       const hasWebhookSecret =
@@ -171,7 +237,7 @@ export async function PUT(request: Request) {
         );
       }
     }
-    if (values.provider === "paymentpoint") {
+    if (paymentpointAssignment.enabled) {
       const current = await getPayProviderSettings();
       const hasApiKey = paymentpointApiKey.length > 0 ||
         (current.paymentpointApiKeySet && !clearPaymentpointApiKey);
@@ -192,7 +258,21 @@ export async function PUT(request: Request) {
 
     await savePayProviderSettings(
       {
-        provider: values.provider,
+        provider: flutterwaveAssignment.enabled
+          ? "flutterwave"
+          : paymentpointAssignment.enabled
+            ? "paymentpoint"
+            : "sandbox",
+        providers: {
+          flutterwave: {
+            enabled: flutterwaveAssignment.enabled,
+            methods: flutterwaveAssignment.methods as ("bank_transfer" | "card" | "ussd")[],
+          },
+          paymentpoint: {
+            enabled: paymentpointAssignment.enabled,
+            methods: paymentpointAssignment.methods as ("bank_transfer" | "card" | "ussd")[],
+          },
+        },
         secretKey,
         webhookSecret,
         paymentpointApiKey,

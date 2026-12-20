@@ -10,6 +10,12 @@ import { getActivePolicy } from "@/lib/pay-policy";
 import { getServiceClientsEnv } from "@/lib/pay-service-clients";
 
 export type PayProvider = "sandbox" | "flutterwave" | "paymentpoint";
+export type PayMethod = "bank_transfer" | "card" | "ussd";
+
+type ProviderConfiguration = {
+  flutterwave: { enabled: boolean; methods: PayMethod[] };
+  paymentpoint: { enabled: boolean; methods: PayMethod[] };
+};
 
 const SERVICE_CLIENT_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -52,6 +58,7 @@ function storedCredential(value: unknown): string | undefined {
 
 type StoredPayProviderSettings = {
   provider?: PayProvider;
+  providers?: Partial<Record<"flutterwave" | "paymentpoint", { enabled?: boolean; methods?: unknown }>>;
   flutterwaveSecretKeyEnc?: string;
   flutterwaveWebhookSecretEnc?: string;
   paymentpointApiKeyEnc?: string;
@@ -63,12 +70,14 @@ type StoredPayProviderSettings = {
 
 export type PayProviderSettings = {
   provider: PayProvider;
+  providers: ProviderConfiguration;
   flutterwaveSecretKeySet: boolean;
   flutterwaveWebhookSecretSet: boolean;
   paymentpointApiKeySet: boolean;
   paymentpointApiSecretSet: boolean;
   paymentpointBusinessIdSet: boolean;
   paymentpointWebhookSecretSet: boolean;
+  flutterwaveWebhookUrl: string;
   paymentpointWebhookUrl: string;
   serviceClients: string;
 };
@@ -103,9 +112,15 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
   const paymentpointWebhookSecretEnc = storedCredential(stored.paymentpointWebhookSecretEnc);
 
   const serviceClients = normaliseServiceClients(stored.serviceClients);
+  const providersRaw = stored.providers;
+  const providers: StoredPayProviderSettings["providers"] =
+    providersRaw && typeof providersRaw === "object" && !Array.isArray(providersRaw)
+      ? providersRaw as StoredPayProviderSettings["providers"]
+      : undefined;
 
   return {
     provider,
+    providers,
     flutterwaveSecretKeyEnc: encryptedSecretKey,
     flutterwaveWebhookSecretEnc: encryptedWebhookSecret,
     paymentpointApiKeyEnc,
@@ -118,14 +133,33 @@ async function readStored(client?: PoolClient): Promise<StoredPayProviderSetting
 
 function publicSettings(stored: StoredPayProviderSettings): PayProviderSettings {
   const { provider, flutterwaveSecretKeyEnc, flutterwaveWebhookSecretEnc, serviceClients } = stored;
+  const legacyEnabled: "flutterwave" | "paymentpoint" | null =
+    provider === "flutterwave" || provider === "paymentpoint" ? provider : null;
+  const methodsFor = (id: "flutterwave" | "paymentpoint", supported: PayMethod[]): PayMethod[] => {
+    const raw = stored.providers?.[id]?.methods;
+    return Array.isArray(raw)
+      ? raw.filter((method): method is PayMethod => supported.includes(method as PayMethod))
+      : id === legacyEnabled ? ["bank_transfer"] : [];
+  };
   return {
     provider: provider ?? "sandbox",
+    providers: {
+      flutterwave: {
+        enabled: stored.providers?.flutterwave?.enabled ?? legacyEnabled === "flutterwave",
+        methods: methodsFor("flutterwave", ["bank_transfer", "card", "ussd"]),
+      },
+      paymentpoint: {
+        enabled: stored.providers?.paymentpoint?.enabled ?? legacyEnabled === "paymentpoint",
+        methods: methodsFor("paymentpoint", ["bank_transfer"]),
+      },
+    },
     flutterwaveSecretKeySet: Boolean(flutterwaveSecretKeyEnc),
     flutterwaveWebhookSecretSet: Boolean(flutterwaveWebhookSecretEnc),
     paymentpointApiKeySet: Boolean(stored.paymentpointApiKeyEnc),
     paymentpointApiSecretSet: Boolean(stored.paymentpointApiSecretEnc),
     paymentpointBusinessIdSet: Boolean(stored.paymentpointBusinessIdEnc),
     paymentpointWebhookSecretSet: Boolean(stored.paymentpointWebhookSecretEnc),
+    flutterwaveWebhookUrl: "",
     paymentpointWebhookUrl: "",
     serviceClients: normaliseServiceClients(serviceClients),
   };
@@ -134,16 +168,25 @@ function publicSettings(stored: StoredPayProviderSettings): PayProviderSettings 
 export async function getPayProviderSettings(): Promise<PayProviderSettings> {
   const stored = await readStored();
   const webhookSecret = stored.paymentpointWebhookSecretEnc ?? stored.paymentpointApiSecretEnc;
+  const flutterwaveWebhookSecret = stored.flutterwaveWebhookSecretEnc;
+  const baseUrl = process.env.PAY_API_URL?.trim();
+  let flutterwaveWebhookUrl = "";
   let paymentpointWebhookUrl = "";
+  if (flutterwaveWebhookSecret) {
+    if (!baseUrl) throw new Error("PAY_API_URL is not configured");
+    const url = new URL("/api/webhooks/provider", baseUrl);
+    url.searchParams.set("provider", "flutterwave");
+    url.searchParams.set("token", decryptSecret(flutterwaveWebhookSecret));
+    flutterwaveWebhookUrl = url.toString();
+  }
   if (webhookSecret) {
-    const baseUrl = process.env.PAY_API_URL?.trim();
     if (!baseUrl) throw new Error("PAY_API_URL is not configured");
     const url = new URL("/api/webhooks/provider", baseUrl);
     url.searchParams.set("provider", "paymentpoint");
     url.searchParams.set("token", decryptSecret(webhookSecret));
     paymentpointWebhookUrl = url.toString();
   }
-  return { ...publicSettings(stored), paymentpointWebhookUrl };
+  return { ...publicSettings(stored), flutterwaveWebhookUrl, paymentpointWebhookUrl };
 }
 
 export async function getPayProviderConfig(): Promise<Record<string, string>> {
@@ -155,13 +198,34 @@ export async function getPayProviderConfig(): Promise<Record<string, string>> {
     paymentpointApiSecretEnc,
     paymentpointBusinessIdEnc,
     paymentpointWebhookSecretEnc,
+    providers,
   } = await readStored();
   const activePolicy = await getActivePolicy();
   const managedServiceClients = await getServiceClientsEnv();
   const policy = activePolicy.config;
+  const settings = publicSettings({
+    provider,
+    providers,
+    flutterwaveSecretKeyEnc,
+    flutterwaveWebhookSecretEnc,
+    paymentpointApiKeyEnc,
+    paymentpointApiSecretEnc,
+    paymentpointBusinessIdEnc,
+    paymentpointWebhookSecretEnc,
+  });
   return {
     PAY_PROVIDER: provider ?? "sandbox",
+    PAY_ENABLED_PROVIDERS: Object.entries(settings.providers)
+      .filter(([, value]) => value.enabled)
+      .map(([id]) => id)
+      .join(","),
+    PAY_PROVIDER_METHODS: JSON.stringify(Object.fromEntries(
+      Object.entries(settings.providers).map(([id, value]) => [id, value.methods]),
+    )),
     PAY_ACCOUNTS_INTERNAL_SECRET: process.env.ACCOUNTS_INTERNAL_SECRET?.trim() ?? "",
+    PAY_WALLET_API_URL: process.env.WALLET_API_URL?.trim() ?? "",
+    PAY_WALLET_INTERNAL_SECRET: process.env.WALLET_INTERNAL_SECRET?.trim() ?? "",
+    PAY_WALLET_APP_URL: process.env.WALLET_APP_URL?.trim() ?? "",
     PAY_FLUTTERWAVE_SECRET_KEY: flutterwaveSecretKeyEnc
       ? decryptSecret(flutterwaveSecretKeyEnc)
       : "",
@@ -192,6 +256,7 @@ export async function getPayProviderConfig(): Promise<Record<string, string>> {
 export async function savePayProviderSettings(
   input: {
     provider: PayProvider;
+    providers?: ProviderConfiguration;
     secretKey?: string;
     webhookSecret?: string;
     paymentpointApiKey?: string;
@@ -219,6 +284,7 @@ export async function savePayProviderSettings(
   const serviceClients = input.serviceClients !== undefined ? validateServiceClientValue(input.serviceClients) : undefined;
   const value = JSON.stringify({
     provider: input.provider,
+    ...(input.providers ? { providers: input.providers } : {}),
     ...(serviceClients ? { serviceClients } : {}),
   });
   const client = await getPool().connect();
